@@ -5,6 +5,7 @@ import "./globals.css";
 import ToastProvider from "./components/ToastProvider";
 import TabTitleSync from "./components/TabTitleSync";
 import PendingDeletionGuard from "./components/PendingDeletionGuard";
+import CookieConsent from "./components/CookieConsent";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -54,6 +55,7 @@ export default function RootLayout({
         <PendingDeletionGuard />
         {children}
         <ToastProvider />
+        <CookieConsent />
       </body>
     </html>
   );
