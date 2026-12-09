@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { openCookiePreferences } from "../../utils/cookieConsent";
 import { phoneHref, useSiteContent } from "./useSiteContent";
 
 const NAVIGATION_LINKS = [
@@ -21,7 +23,15 @@ const HEADING_CLASS =
 
 const LINK_CLASS = "text-xs text-gray-300 transition-colors hover:text-[#f47b23] sm:text-sm";
 
-function FooterLinks({ title, links }: { title: string; links: { label: string; href: string }[] }) {
+function FooterLinks({
+  title,
+  links,
+  children,
+}: {
+  title: string;
+  links: { label: string; href: string }[];
+  children?: ReactNode;
+}) {
   return (
     <section className="flex min-w-0 flex-col">
       <h3 className={HEADING_CLASS}>{title}</h3>
@@ -33,6 +43,7 @@ function FooterLinks({ title, links }: { title: string; links: { label: string; 
             </Link>
           </li>
         ))}
+        {children}
       </ul>
     </section>
   );
@@ -119,7 +130,13 @@ export default function Footer() {
 
             <FooterLinks title="Quick Links" links={NAVIGATION_LINKS} />
 
-            <FooterLinks title="Legal" links={POLICY_LINKS} />
+            <FooterLinks title="Legal" links={POLICY_LINKS}>
+              <li>
+                <button type="button" onClick={openCookiePreferences} className={`${LINK_CLASS} text-left`}>
+                  Your Privacy Choices
+                </button>
+              </li>
+            </FooterLinks>
           </div>
         </div>
       </div>
