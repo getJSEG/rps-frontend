@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import Turnstile, { type TurnstileHandle } from "../components/Turnstile";
 import { loadStripe, type Stripe, type StripeElements, type StripePaymentElement } from "@stripe/stripe-js";
 import {
   ordersAPI,
@@ -338,6 +339,9 @@ export default function CheckoutPage() {
   const [orderId, setOrderId] = useState<number | null>(null);
   const [guestTrackingToken, setGuestTrackingToken] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // Guest checkout only: Cloudflare Turnstile token (signed-in users passed it at login).
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const paymentElementRef = useRef<HTMLDivElement>(null);
@@ -1001,6 +1005,10 @@ export default function CheckoutPage() {
       setError("Please select a FedEx shipping service.");
       return;
     }
+    if (!loggedInCheckout && !turnstileToken) {
+      setError("Please wait for the security check to finish.");
+      return;
+    }
     setCreating(true);
     setError(null);
     try {
@@ -1049,7 +1057,8 @@ export default function CheckoutPage() {
             billingAddress: guestAddressPayload(billingSameAsShipping ? billingForm : guestBillingToForm),
           },
             undefined,
-            appliedCoupon?.code
+            appliedCoupon?.code,
+            turnstileToken ?? undefined
           ) as {
             orderId: number;
             orderNumber?: string;
@@ -1116,6 +1125,8 @@ export default function CheckoutPage() {
       setError(e instanceof Error ? e.message : "Failed to create payment");
     } finally {
       setCreating(false);
+      // A token works once; if the guest cancels payment or retries, they need a fresh one.
+      if (!loggedInCheckout) turnstileRef.current?.reset();
     }
   };
 
@@ -1715,10 +1726,23 @@ export default function CheckoutPage() {
                       </p>
                     )}
                     {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+                    {!loggedInCheckout && (
+                      <Turnstile
+                        ref={turnstileRef}
+                        action="guest-checkout"
+                        onToken={setTurnstileToken}
+                        className="mb-3"
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => void handlePlaceOrder()}
-                      disabled={creating || !canProceedToPayment || (checkoutRequiresFedexQuote && needsFedexToProceed)}
+                      disabled={
+                        creating ||
+                        !canProceedToPayment ||
+                        (checkoutRequiresFedexQuote && needsFedexToProceed) ||
+                        (!loggedInCheckout && !turnstileToken)
+                      }
                       className="w-full bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-medium py-3 px-6 rounded-lg transition-colors"
                     >
                       {creating ? "Creating order…" : "Place Your Order"}

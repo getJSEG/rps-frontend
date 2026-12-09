@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "react-toastify";
 import { authAPI } from "../../utils/api";
 import { getUserRole } from "../../utils/roles";
+import Turnstile, { type TurnstileHandle } from "./Turnstile";
 
 /** Only same-site paths are allowed after login, never another site or the login page itself. */
 export function safeNextPath(raw: string | null | undefined): string | null {
@@ -30,6 +31,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [signingIn, setSigningIn] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   useEffect(() => {
     // Already signed in: nothing to do here.
@@ -49,10 +52,15 @@ export default function LoginPage() {
       setError("Please enter your email and password.");
       return;
     }
+    if (!turnstileToken) {
+      setError("Please wait for the security check to finish.");
+      return;
+    }
     setError("");
+    let succeeded = false;
     try {
       setSigningIn(true);
-      const response = await authAPI.login(trimmedEmail, password);
+      const response = await authAPI.login(trimmedEmail, password, turnstileToken);
       if (!response?.token) throw new Error("Invalid email or password");
 
       localStorage.setItem("token", response.token);
@@ -63,6 +71,7 @@ export default function LoginPage() {
       localStorage.removeItem("registeredPassword");
       window.dispatchEvent(new Event("loginStatusChanged"));
       toast.success("Login successful!");
+      succeeded = true;
 
       if (response.user?.pendingDeletion) {
         router.push("/account-pending-deletion");
@@ -73,6 +82,8 @@ export default function LoginPage() {
       setError(err instanceof Error && err.message ? err.message : "Invalid email or password");
     } finally {
       setSigningIn(false);
+      // The token was spent on this attempt; get a fresh one for the next try.
+      if (!succeeded) turnstileRef.current?.reset();
     }
   };
 
@@ -211,9 +222,11 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              <Turnstile ref={turnstileRef} action="login" onToken={setTurnstileToken} />
+
               <button
                 type="submit"
-                disabled={signingIn}
+                disabled={signingIn || !turnstileToken}
                 className="w-full rounded-md bg-[#0B6BCB] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {signingIn ? "Signing in…" : "Sign In"}

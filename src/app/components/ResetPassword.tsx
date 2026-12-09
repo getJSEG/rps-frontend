@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authAPI } from "../../utils/api";
 import { toast } from "react-toastify";
+import Turnstile, { type TurnstileHandle } from "./Turnstile";
 
 const STRONG_PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*\d).+$/;
 
@@ -57,6 +58,8 @@ export default function ResetPassword() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [linkRejected, setLinkRejected] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,9 +75,15 @@ export default function ResetPassword() {
       toast.error("Passwords do not match.");
       return;
     }
+    if (!turnstileToken) {
+      toast.error("Please wait for the security check to finish.");
+      return;
+    }
+    let succeeded = false;
     try {
       setSaving(true);
-      const res = await authAPI.resetPassword(token, newPassword);
+      const res = await authAPI.resetPassword(token, newPassword, turnstileToken);
+      succeeded = true;
       toast.success(res?.message || "Password reset successfully.");
       router.push("/");
     } catch (err) {
@@ -83,6 +92,8 @@ export default function ResetPassword() {
       toast.error(message);
     } finally {
       setSaving(false);
+      // The token was spent on this attempt; get a fresh one for the next try.
+      if (!succeeded) turnstileRef.current?.reset();
     }
   };
 
@@ -201,9 +212,11 @@ export default function ResetPassword() {
                 </div>
               </div>
 
+              <Turnstile ref={turnstileRef} action="reset-password" onToken={setTurnstileToken} />
+
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || !turnstileToken}
                 className="w-full rounded-md bg-[#0B6BCB] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {saving ? "Saving…" : "Reset password"}
