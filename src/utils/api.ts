@@ -2293,13 +2293,6 @@ export const artworksAPI = {
 
 // Orders API
 export const ordersAPI = {
-  create: async (orderData: any) => {
-    return apiCall('/orders', {
-      method: 'POST',
-      body: JSON.stringify(orderData),
-    });
-  },
-  
   getAll: async (params?: { status?: string; page?: number; limit?: number }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set('status', params.status);
