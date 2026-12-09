@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { authAPI } from "../../utils/api";
 import { toast } from "react-toastify";
+import Turnstile, { type TurnstileHandle } from "./Turnstile";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -17,9 +20,13 @@ export default function ForgotPassword() {
       toast.error("Please enter your email address.");
       return;
     }
+    if (!turnstileToken) {
+      toast.error("Please wait for the security check to finish.");
+      return;
+    }
     try {
       setSending(true);
-      const res = await authAPI.forgotPassword(trimmed);
+      const res = await authAPI.forgotPassword(trimmed, turnstileToken);
       setSent(true);
       toast.success(res?.message || "Check your email for a link to reset your password.");
     } catch (err) {
@@ -27,6 +34,8 @@ export default function ForgotPassword() {
       toast.error(message || "Could not send the reset link. Please try again.");
     } finally {
       setSending(false);
+      // The page stays open (the customer may resend), so always fetch a fresh one-time token.
+      turnstileRef.current?.reset();
     }
   };
 
@@ -101,9 +110,11 @@ export default function ForgotPassword() {
                 </div>
               </div>
 
+              <Turnstile ref={turnstileRef} action="forgot-password" onToken={setTurnstileToken} />
+
               <button
                 type="submit"
-                disabled={sending}
+                disabled={sending || !turnstileToken}
                 className="w-full rounded-md bg-[#0B6BCB] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {sending ? "Sending…" : "Send reset link"}

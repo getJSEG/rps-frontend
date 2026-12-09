@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { authAPI } from "../../utils/api";
+import Turnstile, { type TurnstileHandle } from "./Turnstile";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -36,6 +37,8 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   const showFormError = (message: string) => {
     setError(message);
@@ -153,7 +156,13 @@ export default function RegisterPage() {
       }
     }
 
+    if (!turnstileToken) {
+      showFormError("Please wait for the security check to finish.");
+      return;
+    }
+
     setLoading(true);
+    let succeeded = false;
 
     try {
       const response = await authAPI.register({
@@ -177,10 +186,11 @@ export default function RegisterPage() {
         shippingTelephone: payload.shippingSameAsBilling ? payload.telephone : payload.shippingTelephone,
         newsletter: payload.newsletter,
         termsAccepted: payload.termsAccepted,
-      });
+      }, turnstileToken);
 
       // Store token and user info
       if (response.token) {
+        succeeded = true;
         localStorage.setItem("token", response.token);
         localStorage.setItem("isLoggedIn", "true");
         localStorage.setItem("user", JSON.stringify(response.user));
@@ -224,6 +234,8 @@ export default function RegisterPage() {
       showFormError(msg);
     } finally {
       setLoading(false);
+      // The token was spent on this attempt; get a fresh one for the next try.
+      if (!succeeded) turnstileRef.current?.reset();
     }
   };
 
@@ -801,11 +813,14 @@ export default function RegisterPage() {
 
           </div>
 
-          {/* Submit Button */}
+          {/* Bot check, then Submit Button */}
+          <div className="mx-auto mb-5 max-w-sm">
+            <Turnstile ref={turnstileRef} action="register" onToken={setTurnstileToken} />
+          </div>
           <div className="text-center">
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !turnstileToken}
               className="bg-[#0B6BCB] hover:bg-blue-700 text-white font-semibold text-base px-10 py-3.5 rounded-md transition-colors shadow-sm border border-[#0B6BCB] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? "Registering..." : "Register Now!"}

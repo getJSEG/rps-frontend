@@ -1664,17 +1664,18 @@ async function apiCall(endpoint: string, options: RequestInit = {}) {
 
 // Auth API
 export const authAPI = {
-  login: async (email: string, password: string) => {
+  // turnstileToken: one-time token from the <Turnstile /> widget; the backend verifies it with Cloudflare.
+  login: async (email: string, password: string, turnstileToken: string) => {
     return apiCall('/auth/', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, turnstileToken }),
     });
   },
-  
-  register: async (userData: any) => {
+
+  register: async (userData: any, turnstileToken: string) => {
     return apiCall('/auth/register', {
       method: 'POST',
-      body: JSON.stringify(userData),
+      body: JSON.stringify({ ...userData, turnstileToken }),
     });
   },
   
@@ -1682,17 +1683,17 @@ export const authAPI = {
     return apiCall('/auth/profile');
   },
   /** Request a password reset link by email. Always resolves with a generic message. */
-  forgotPassword: async (email: string) => {
+  forgotPassword: async (email: string, turnstileToken: string) => {
     return apiCall('/auth/forgot-password', {
       method: 'POST',
-      body: JSON.stringify({ email: email.trim() }),
+      body: JSON.stringify({ email: email.trim(), turnstileToken }),
     });
   },
   /** Consume a single-use reset token from the emailed link */
-  resetPassword: async (token: string, newPassword: string) => {
+  resetPassword: async (token: string, newPassword: string, turnstileToken: string) => {
     return apiCall('/auth/reset-password', {
       method: 'POST',
-      body: JSON.stringify({ token, newPassword }),
+      body: JSON.stringify({ token, newPassword, turnstileToken }),
     });
   },
 };
@@ -2402,12 +2403,15 @@ export const ordersAPI = {
     cartItems: Record<string, unknown>[],
     guestCheckout?: Record<string, unknown>,
     addressIds?: { shippingAddressId?: number; billingAddressId?: number },
-    couponCode?: string
+    couponCode?: string,
+    /** Required for guest checkout: token from the <Turnstile /> widget. */
+    turnstileToken?: string
   ) => {
     const body: Record<string, unknown> = { cartItems };
     if (guestCheckout && typeof guestCheckout === 'object') {
       body.guestCheckout = guestCheckout;
     }
+    if (turnstileToken) body.turnstileToken = turnstileToken;
     if (addressIds?.shippingAddressId != null) {
       body.shippingAddressId = addressIds.shippingAddressId;
     }
