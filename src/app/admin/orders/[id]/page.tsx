@@ -902,6 +902,9 @@ export default function OrderDetails() {
         if (!prev) return prev;
         return {
           ...prev,
+          status: d.status != null ? String(d.status) : prev.status,
+          payment_status:
+            d.payment_status != null ? String(d.payment_status) : prev.payment_status,
           refund_amount:
             d.refund_amount != null ? parseFloat(String(d.refund_amount)) || 0 : prev.refund_amount,
           items: prev.items.map((it) => {
