@@ -238,13 +238,12 @@ function lineSelectedModifiers(item: OrderItem): Array<{
     .filter((m) => m.group_name && m.option_label);
 }
 
-function jobArtworkDownloadName(item: OrderItem, href: string): string {
-  const fromPath = href.split("?")[0].split("/").pop()?.trim();
-  if (fromPath && /\.[a-z0-9]{2,8}$/i.test(fromPath)) return fromPath;
-  const raw = lineCustomerArtworkSource(item) ?? "";
-  const tail = raw.split("?")[0].split("/").pop();
-  if (tail && tail.length > 0) return tail;
-  return `line-${item.id}-artwork`;
+/** Names the downloaded artwork after the order, e.g. ORD-X2K0TOJN2-1.svg (the number is the line's position). */
+function jobArtworkDownloadName(orderNumber: string, lineNumber: number, href: string): string {
+  const fileName = href.split("?")[0].split("/").pop() ?? "";
+  const ext = fileName.match(/\.([a-z0-9]{2,8})$/i)?.[1]?.toLowerCase();
+  const safeOrder = orderNumber.replace(/[^A-Za-z0-9-]/g, "") || "order";
+  return `${safeOrder}-${lineNumber}${ext ? `.${ext}` : ""}`;
 }
 
 /** Same heroicons-style glyphs as `MyArtworks.tsx` (preview + download). */
@@ -275,7 +274,15 @@ function ArtworkDownloadIcon({ className = "h-5 w-5" }: { className?: string }) 
   );
 }
 
-function JobArtworkDownloadCell({ item }: { item: OrderItem }) {
+function JobArtworkDownloadCell({
+  item,
+  orderNumber,
+  lineNumber,
+}: {
+  item: OrderItem;
+  orderNumber: string;
+  lineNumber: number;
+}) {
   const href = getProductImageUrl(lineCustomerArtworkSource(item));
   const [downloading, setDownloading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -295,7 +302,7 @@ function JobArtworkDownloadCell({ item }: { item: OrderItem }) {
   const ext = href.split("?")[0].split(".").pop()?.toLowerCase() || "";
   const isRasterImage = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg"].includes(ext);
   const isPdf = ext === "pdf";
-  const downloadName = jobArtworkDownloadName(item, href);
+  const downloadName = jobArtworkDownloadName(orderNumber, lineNumber, href);
 
   const onDownload = async (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -1800,7 +1807,7 @@ export default function OrderDetails() {
                     </tr>
                   </thead>
                   <tbody>
-                    {order.items.map((item) => {
+                    {order.items.map((item, itemIndex) => {
                       const lineKey = String(item.id);
                       const optionLabel = lineGraphicSelectionLabel(item);
                       const selectedMods = lineSelectedModifiers(item);
@@ -1947,7 +1954,11 @@ export default function OrderDetails() {
                           </div>
                         </td>
                         <td className="px-3 py-3 align-top text-slate-700">
-                          <JobArtworkDownloadCell item={item} />
+                          <JobArtworkDownloadCell
+                            item={item}
+                            orderNumber={order.order_number}
+                            lineNumber={itemIndex + 1}
+                          />
                         </td>
                         <td className="px-3 py-3 text-slate-700 tabular-nums whitespace-nowrap">
                           {formatSizeForOrderLine(item)}
