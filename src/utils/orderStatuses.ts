@@ -16,19 +16,20 @@ export const ADMIN_ORDER_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
-/** Line-item status picker includes the refund flow statuses used on the item, not the whole order. */
+/**
+ * Line-item status picker includes the refund flow statuses used on the item, not the whole order.
+ * "refunded" is left out: it is set only by the Refund item button after Stripe returns the money.
+ */
 export const ADMIN_ITEM_STATUS_OPTIONS: { value: string; label: string }[] = [
   ...ADMIN_ORDER_STATUS_OPTIONS,
   { value: "cancellation_requested", label: "Cancellation requested" },
   { value: "awaiting_refund", label: "Awaiting refund" },
-  { value: "refunded", label: "Refunded" },
 ];
 
 /** After a line cancellation/refund request, only these statuses stay available. */
 export const ADMIN_ITEM_REFUND_FLOW_OPTIONS: { value: string; label: string }[] = [
   { value: "cancellation_requested", label: "Cancellation requested" },
   { value: "awaiting_refund", label: "Awaiting refund" },
-  { value: "refunded", label: "Refunded" },
 ];
 
 const ITEM_REFUND_FLOW = new Set(["cancellation_requested", "awaiting_refund", "refunded"]);
