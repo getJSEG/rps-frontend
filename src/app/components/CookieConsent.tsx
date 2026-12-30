@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Cookie } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -39,8 +38,6 @@ const CATEGORIES: { key: ConsentCategory | "necessary"; title: string; descripti
 
 /** Blurred, dimmed page behind a centred pop-up. */
 const BACKDROP = "fixed inset-0 z-[100] flex items-center justify-center bg-gray-900/50 p-4 backdrop-blur-sm";
-
-const POLICY_PAGES = ["/cookie-policy", "/privacy-policy", "/terms"];
 
 const NO_CONSENT: ConsentChoices = { functional: false, analytics: false, advertising: false };
 
@@ -85,7 +82,7 @@ function Switch({
   );
 }
 
-/** Cookie banner on first visit, and the preferences window (also opened from the footer). */
+/** Cookie banner along the bottom on first visit, and the preferences window (also opened from the footer). */
 export default function CookieConsent() {
   const consent = useCookieConsent();
   const pathname = usePathname();
@@ -113,10 +110,9 @@ export default function CookieConsent() {
   };
 
   const isAdmin = pathname === "/admin" || pathname?.startsWith("/admin/");
-  // The pop-up links to these pages, so let them be read without it covering them.
-  const isPolicyPage = POLICY_PAGES.includes(pathname ?? "");
-  const showBanner = consent.ready && !consent.decided && !prefsOpen && !isAdmin && !isPolicyPage;
-  const modalOpen = showBanner || prefsOpen;
+  const showBanner = consent.ready && !consent.decided && !prefsOpen && !isAdmin;
+  // Only the preferences window is modal; the banner leaves the page usable.
+  const modalOpen = prefsOpen;
 
   // While a pop-up is open the page behind it doesn't scroll.
   useEffect(() => {
@@ -171,46 +167,38 @@ export default function CookieConsent() {
   return (
     <>
       {showBanner ? (
-        <div className={BACKDROP}>
-          <div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cookie-consent-title"
-            className="w-full max-w-md rounded-xl bg-white p-6 text-gray-700 shadow-2xl sm:p-7"
-          >
-            <h2 id="cookie-consent-title" className="flex items-center gap-3 text-xl font-semibold text-[#0B6BCB]">
-              <Cookie className="h-7 w-7 shrink-0" strokeWidth={1.75} aria-hidden />
-              Cookies Consent
-            </h2>
-            <p className="mt-4 text-[15px] leading-7 text-gray-700">
-              This website uses cookies to keep your account secure, process orders and improve your browsing experience.
-              Optional cookies are used only with your consent.{" "}
-              <Link href="/cookie-policy" className="whitespace-nowrap font-medium text-[#0B6BCB] hover:underline">
-                Read more
-              </Link>
-            </p>
-            <div className="mt-6 grid grid-cols-2 gap-3">
+        // A slim bar along the bottom: the page stays visible, scrollable and usable behind it.
+        <div
+          role="region"
+          aria-labelledby="cookie-consent-title"
+          className="fixed inset-x-0 bottom-0 z-[100] border-t border-gray-200 bg-white text-gray-700 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]"
+        >
+          <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:gap-8 lg:px-8">
+            <div className="min-w-0 flex-1">
+              <h2 id="cookie-consent-title" className="text-base font-semibold text-gray-900">
+                We value your privacy
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-gray-600">
+                We use cookies to keep your account secure, process orders and improve your browsing experience.
+                Optional cookies are used only with your consent.{" "}
+                <Link href="/cookie-policy" className="whitespace-nowrap font-medium text-[#0B6BCB] underline hover:text-blue-700">
+                  Cookie Policy
+                </Link>
+              </p>
+            </div>
+            <div className="grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
               <button
                 type="button"
-                className={`${BUTTON} bg-[#0B6BCB] py-2.5 text-white shadow-sm hover:bg-blue-700`}
-                onClick={() => choose(ALL_CONSENT)}
-              >
-                Accept
-              </button>
-              <button
-                type="button"
-                className={`${BUTTON} border border-[#0B6BCB] bg-white py-2.5 text-[#0B6BCB] hover:bg-blue-50`}
-                onClick={() => choose(NO_CONSENT)}
-              >
-                Decline
-              </button>
-              <button
-                type="button"
-                className={`${BUTTON} col-span-2 border border-[#0B6BCB] bg-white py-2.5 text-[#0B6BCB] hover:bg-blue-50`}
+                className={`${BUTTON} border border-[#0B6BCB] bg-white text-[#0B6BCB] hover:bg-blue-50 sm:px-6`}
                 onClick={openPrefs}
               >
-                Manage preferences
+                Customize
+              </button>
+              <button type="button" className={`${SOLID} sm:px-6`} onClick={() => choose(NO_CONSENT)}>
+                Reject All
+              </button>
+              <button type="button" className={`${SOLID} sm:px-6`} onClick={() => choose(ALL_CONSENT)}>
+                Accept All
               </button>
             </div>
           </div>
