@@ -87,10 +87,15 @@ type TurnstileProps = {
   /** Label shown in Cloudflare analytics, e.g. "login". Letters, digits, "-" and "_" only. */
   action?: string;
   className?: string;
+  /**
+   * Shrink the widget, e.g. 0.85 draws it 55px tall instead of 65px; it still fills the form's
+   * width. Cloudflare sizes the widget's iframe itself, so it is scaled with CSS. Default 1.
+   */
+  scale?: number;
   ref?: Ref<TurnstileHandle>;
 };
 
-export default function Turnstile({ onToken, action, className, ref }: TurnstileProps) {
+export default function Turnstile({ onToken, action, className, scale = 1, ref }: TurnstileProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
@@ -166,7 +171,19 @@ export default function Turnstile({ onToken, action, className, ref }: Turnstile
   return (
     <div className={className}>
       {/* Reserve the widget's height so the form doesn't jump when it appears. */}
-      <div ref={containerRef} className={scriptFailed ? "" : "min-h-[65px]"} />
+      {scale !== 1 ? (
+        // Lay the widget out 1/scale as wide as the form, then scale it: it ends up exactly as wide
+        // as the form. The wrapper takes up the scaled height, not the full 65px.
+        <div className="overflow-x-clip" style={scriptFailed ? undefined : { height: 65 * scale }}>
+          <div
+            ref={containerRef}
+            className="origin-top-left"
+            style={{ width: `${100 / scale}%`, transform: `scale(${scale})` }}
+          />
+        </div>
+      ) : (
+        <div ref={containerRef} className={scriptFailed ? "" : "min-h-[65px]"} />
+      )}
 
       {status === "loading" && (
         <p role="status" className="mt-2 flex items-center gap-2 text-xs text-gray-500">
