@@ -11,8 +11,8 @@ export const ADMIN_ORDER_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "printing", label: "Printing" },
   { value: "trimming", label: "Trimming" },
   { value: "shipped", label: "Shipped" },
-  { value: "completed", label: "Completed" },
   { value: "reprint", label: "Reprint" },
+  { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
 ];
 
