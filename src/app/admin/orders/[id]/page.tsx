@@ -161,10 +161,34 @@ function formatMoney(n: number) {
   return (Number.isFinite(n) ? n : 0).toFixed(2);
 }
 
-function itemRefundAmountWithTax(itemTotal: number, taxPercentage: number) {
-  const line = Math.round((Number(itemTotal) || 0) * 100) / 100;
-  const tax = Math.round(line * ((Number(taxPercentage) || 0) / 100) * 100) / 100;
-  return { line, tax, total: Math.round((line + tax) * 100) / 100 };
+function roundMoney2(n: number) {
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+
+/** Previews the backend's itemRefundBreakdown (utils/itemRefund.js); keep the two in step. */
+function itemRefundBreakdown(
+  order: Pick<
+    Order,
+    "items" | "shipping_charge" | "tax_percentage" | "total_amount" | "refund_amount"
+  >,
+  item: OrderItem
+) {
+  const line = roundMoney2(item.total_price);
+  const shippingCharge = Math.max(0, roundMoney2(order.shipping_charge ?? 0));
+  const rate = (order.tax_percentage ?? 0) / 100;
+  const remaining = Math.max(0, roundMoney2(order.total_amount - (order.refund_amount ?? 0)));
+  const isLast = order.items.every((row) => row.id === item.id || (row.refund_amount ?? 0) > 0);
+
+  if (isLast) {
+    const shipping = Math.min(shippingCharge, Math.max(0, roundMoney2(remaining / (1 + rate) - line)));
+    const tax = Math.max(0, roundMoney2(remaining - line - shipping));
+    return { line, shipping, tax, total: remaining };
+  }
+
+  const linesTotal = order.items.reduce((sum, row) => sum + roundMoney2(row.total_price), 0);
+  const shipping = linesTotal > 0 ? roundMoney2((shippingCharge * line) / linesTotal) : 0;
+  const tax = roundMoney2((line + shipping) * rate);
+  return { line, shipping, tax, total: Math.min(remaining, roundMoney2(line + shipping + tax)) };
 }
 
 // Kept for the commented tracking-link display below.
@@ -920,7 +944,7 @@ export default function OrderDetails() {
               };
             }
             if (String(it.id) === String(refundItemModal.id)) {
-              const preview = itemRefundAmountWithTax(it.total_price, prev.tax_percentage ?? 0);
+              const preview = itemRefundBreakdown(prev, it);
               return {
                 ...it,
                 status: "refunded",
@@ -1105,7 +1129,7 @@ export default function OrderDetails() {
     .replace(/\s+/g, "_");
   const canRefundFromAdmin = normalizedStatus === "awaiting_refund";
   const itemRefundPreview = refundItemModal
-    ? itemRefundAmountWithTax(refundItemModal.total_price, order.tax_percentage ?? 0)
+    ? itemRefundBreakdown(order, refundItemModal)
     : null;
   const savedTrackingId = order.order_tracking_id?.trim() || "";
   const trackingDirty = trackingInput.trim() !== savedTrackingId;
@@ -1482,6 +1506,9 @@ export default function OrderDetails() {
                 Refund ${formatMoney(itemRefundPreview?.total ?? 0)} for{" "}
                 <span className="font-semibold">{refundItemModal.product_name}</span> via Stripe
                 (${formatMoney(itemRefundPreview?.line ?? 0)} item
+                {(itemRefundPreview?.shipping ?? 0) > 0
+                  ? ` + $${formatMoney(itemRefundPreview?.shipping ?? 0)} shipping`
+                  : ""}
                 {Number(order.tax_percentage) > 0
                   ? ` + $${formatMoney(itemRefundPreview?.tax ?? 0)} tax at ${formatMoney(
                       Number(order.tax_percentage)
