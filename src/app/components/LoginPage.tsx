@@ -222,7 +222,7 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <Turnstile ref={turnstileRef} action="login" onToken={setTurnstileToken} />
+              <Turnstile ref={turnstileRef} action="login" onToken={setTurnstileToken} scale={0.85} />
 
               <button
                 type="submit"

@@ -1732,6 +1732,7 @@ export default function CheckoutPage() {
                         action="guest-checkout"
                         onToken={setTurnstileToken}
                         className="mb-3"
+                        scale={0.92}
                       />
                     )}
                     <button
