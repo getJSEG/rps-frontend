@@ -27,7 +27,8 @@ async function fileFromReviewContext(ctx: StoredUploadReviewContext): Promise<Fi
   const name = (ctx.fileName || "artwork").trim() || "artwork";
   const mime = (ctx.previewMime || "application/octet-stream").trim();
   const src = ctx.previewDataUrl?.trim() || ctx.previewUrl?.trim();
-  if (!src) return null;
+  // Only a file picked in this session can be submitted; a saved job's http preview is low quality.
+  if (!src || !/^(data|blob):/i.test(src)) return null;
   try {
     const res = await fetch(src);
     const blob = await res.blob();
@@ -191,7 +192,10 @@ export default function ArtworkReviewOkContent({
       setApproving(true);
       try {
         const file = await fileFromReviewContext(ctx);
-        if (!file) return;
+        if (!file) {
+          toast.error("Please choose your artwork file again.");
+          return;
+        }
 
         const guestTok = typeof ctx.guestTrackingToken === "string" ? ctx.guestTrackingToken.trim() : "";
         let result: { orderItemId: number; customerArtworkUrl: string; orderId: number; orderStatus?: string };

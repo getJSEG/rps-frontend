@@ -1,4 +1,5 @@
 export const REVIEW_PLACEHOLDER_FILE_NAME = "\u2014";
+import { getProductImageUrl } from "../../../utils/api";
 import {
   assessArtworkProportionFromMetadata,
   coercePositiveInch,
@@ -213,23 +214,8 @@ export function reviewContextFromPendingLine(row: StoredPendingJobLine): StoredU
   const rh = coercePositiveInch(row.requiredHeightIn);
   const alreadyApproved = row.hasArtwork === true;
 
-  /** Build a proxied preview URL from the saved backend artwork URL so the image is displayable. */
-  let savedPreviewUrl: string | undefined;
-  let savedFileName: string | undefined;
-  if (alreadyApproved && row.artworkUrl) {
-    const src = row.artworkUrl.trim();
-    if (src) {
-      savedPreviewUrl = `/api/artwork-file?source=${encodeURIComponent(src)}`;
-      try {
-        const u = new URL(src);
-        const parts = u.pathname.split("/");
-        const last = parts[parts.length - 1] || "";
-        if (last) savedFileName = decodeURIComponent(last);
-      } catch {
-        /* ignore — fileName stays undefined */
-      }
-    }
-  }
+  /** `artworkUrl` is a JPG preview from the API; the print file is never sent to the customer. */
+  const savedPreviewUrl = (alreadyApproved && getProductImageUrl(row.artworkUrl)) || undefined;
 
   return {
     jobIdLabel: row.jobIdLabel,
@@ -245,8 +231,9 @@ export function reviewContextFromPendingLine(row: StoredPendingJobLine): StoredU
     isGraphicScenario: row.isGraphicScenario === true,
     requiredGraphicLabel: requiredGraphicLabelFromPendingLine(row),
     uploadedGraphicLabel: alreadyApproved ? "Previously uploaded" : "Not uploaded yet",
-    fileName: savedFileName ?? REVIEW_PLACEHOLDER_FILE_NAME,
+    fileName: savedPreviewUrl ? "Saved artwork" : REVIEW_PLACEHOLDER_FILE_NAME,
     previewUrl: savedPreviewUrl,
+    previewMime: savedPreviewUrl ? "image/jpeg" : undefined,
     hasArtwork: alreadyApproved,
     proportionOk: alreadyApproved ? true : undefined,
   };
@@ -405,7 +392,11 @@ export function markPendingJobArtworkApproved(orderItemId: number, artworkUrl?: 
     if (ctx.orderItemId === orderItemId) {
       ctx.hasArtwork = true;
       ctx.proportionOk = true;
-      if (artworkUrl) ctx.previewUrl = `/api/artwork-file?source=${encodeURIComponent(artworkUrl)}`;
+      if (artworkUrl) {
+        ctx.previewUrl = getProductImageUrl(artworkUrl);
+        // The local file, when kept, is still what is shown; otherwise the saved JPG preview is.
+        if (!ctx.previewDataUrl?.trim()) ctx.previewMime = "image/jpeg";
+      }
       sessionStorage.setItem(UPLOAD_APPROVAL_REVIEW_CONTEXT_KEY, JSON.stringify(ctx));
     }
   } catch {

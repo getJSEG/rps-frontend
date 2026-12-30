@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { guessMimeFromFileName } from "../../../utils/filePreview";
+import ArtworkPreviewImage from "../ArtworkPreviewImage";
 import ArtworkInvitePreviewIllustration from "./ArtworkInvitePreviewIllustration";
 import { REVIEW_PLACEHOLDER_FILE_NAME } from "./uploadApprovalReviewStorage";
 
@@ -95,9 +96,8 @@ export default function ArtworkReviewFilePreview({
         }`}
       >
         {mode === "image" && previewSrc ? (
-          <img
+          <ArtworkPreviewImage
             src={previewSrc}
-            alt=""
             className="max-h-[min(70vh,420px)] w-full object-contain"
           />
         ) : mode === "pdf" && previewSrc ? (
