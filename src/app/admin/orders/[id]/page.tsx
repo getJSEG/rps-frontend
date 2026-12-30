@@ -1129,7 +1129,7 @@ export default function OrderDetails() {
 
   return (
     <AdminNavbar title="Order details" subtitle={order.order_number}>
-      <div className="mx-auto max-w-6xl space-y-5">
+      <div className="space-y-5">
         {/* Toolbar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button
