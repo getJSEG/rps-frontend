@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import ArtworkPreviewImage, { noSaveProps } from "../components/ArtworkPreviewImage";
 import {
   getProductImageUrl,
   cartAPI,
@@ -21,7 +22,7 @@ import {
   type FreeShippingPolicy,
   type CartSummary,
 } from "../../utils/api";
-import { FiArrowLeft, FiFileText, FiTrash2, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiTrash2, FiX } from "react-icons/fi";
 
 interface CartJobLine {
   jobName: string;
@@ -216,7 +217,7 @@ export default function CartPage() {
   const [clearCartPopoverOpen, setClearCartPopoverOpen] = useState(false);
   const [clearingCart, setClearingCart] = useState(false);
   /** Job design opened in the preview popup. */
-  const [designPreview, setDesignPreview] = useState<{ url: string; isPdf: boolean; jobName: string } | null>(null);
+  const [designPreview, setDesignPreview] = useState<{ url: string; jobName: string } | null>(null);
 
   useEffect(() => {
     if (!designPreview) return;
@@ -573,19 +574,13 @@ export default function CartPage() {
                                           onClick={() =>
                                             setDesignPreview({
                                               url: getProductImageUrl(j.designUrl),
-                                              isPdf: String(j.designMimeType || "").toLowerCase() === "application/pdf",
                                               jobName: j.jobName || `Job ${ji + 1}`,
                                             })
                                           }
                                           className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-gray-200 bg-white hover:border-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                           aria-label={`Preview design for ${j.jobName || `Job ${ji + 1}`}`}
                                         >
-                                          {String(j.designMimeType || "").toLowerCase() === "application/pdf" ? (
-                                            <FiFileText size={18} className="text-gray-500" aria-hidden />
-                                          ) : (
-                                            // eslint-disable-next-line @next/next/no-img-element
-                                            <img src={getProductImageUrl(j.designUrl)} alt="" className="h-full w-full object-contain" />
-                                          )}
+                                          <ArtworkPreviewImage src={getProductImageUrl(j.designUrl)} className="h-full w-full object-contain" />
                                         </button>
                                       ) : null}
                                       <span>
@@ -756,13 +751,12 @@ export default function CartPage() {
                 <FiX size={20} />
               </button>
             </div>
-            <div className="flex min-h-0 flex-1 items-center justify-center rounded-lg bg-gray-100">
-              {designPreview.isPdf ? (
-                <iframe src={designPreview.url} title={`Design for ${designPreview.jobName}`} className="h-[75vh] w-full rounded-lg" />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={designPreview.url} alt={`Design for ${designPreview.jobName}`} className="max-h-[75vh] max-w-full object-contain" />
-              )}
+            <div className="flex min-h-0 flex-1 items-center justify-center rounded-lg bg-gray-100" {...noSaveProps}>
+              <ArtworkPreviewImage
+                src={designPreview.url}
+                alt={`Design for ${designPreview.jobName}`}
+                className="max-h-[75vh] max-w-full object-contain"
+              />
             </div>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { lineCustomerArtworkSource } from "../../../utils/customerArtworkSource";
 import { getProductImageUrl } from "../../../utils/api";
+import ArtworkPreviewImage, { noSaveProps } from "../ArtworkPreviewImage";
 
 /** Shared shape for customer `/orders` and admin line rows. */
 export type OrderLineArtworkItem = {
@@ -13,15 +14,6 @@ export type OrderLineArtworkItem = {
   customer_artwork_url?: string | null;
   customerArtworkUrl?: string | null;
 };
-
-function jobArtworkDownloadName(item: OrderLineArtworkItem, href: string): string {
-  const fromPath = href.split("?")[0].split("/").pop()?.trim();
-  if (fromPath && /\.[a-z0-9]{2,8}$/i.test(fromPath)) return fromPath;
-  const raw = lineCustomerArtworkSource(item) ?? "";
-  const tail = raw.split("?")[0].split("/").pop();
-  if (tail && tail.length > 0) return tail;
-  return `line-${item.id ?? "artwork"}-artwork`;
-}
 
 function ArtworkPreviewIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -80,7 +72,7 @@ export function OrderLineThumbnail({ item }: { item: OrderLineArtworkItem }) {
   );
 }
 
-/** Customer artwork: thumbnail and preview only; customers cannot download the file (admin keeps download). */
+/** Customer artwork: the API sends customers a preview image only, never the print file (admin keeps download). */
 export function OrderLineArtworkDownloadCell({ item }: { item: OrderLineArtworkItem }) {
   const href = getProductImageUrl(lineCustomerArtworkSource(item));
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -97,36 +89,19 @@ export function OrderLineArtworkDownloadCell({ item }: { item: OrderLineArtworkI
   if (!href) {
     return <span className="text-slate-400">—</span>;
   }
-  const ext = href.split("?")[0].split(".").pop()?.toLowerCase() || "";
-  const isRasterImage = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg"].includes(ext);
-  const isPdf = ext === "pdf";
-  const downloadName = jobArtworkDownloadName(item, href);
-
   const openPreview = () => setPreviewOpen(true);
 
   return (
     <>
       <div className="flex max-w-[11rem] flex-col gap-2 sm:max-w-none sm:flex-row sm:items-center sm:gap-3">
-        {isRasterImage ? (
-          <button
-            type="button"
-            onClick={openPreview}
-            className="inline-flex h-11 w-11 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-50"
-            title="Preview"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={href} alt="" className="h-full w-full object-cover" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={openPreview}
-            className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-[10px] font-semibold leading-tight text-slate-600"
-            title="Preview"
-          >
-            {isPdf ? "PDF" : "File"}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={openPreview}
+          className="inline-flex h-11 w-11 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-50"
+          title="Preview"
+        >
+          <ArtworkPreviewImage src={href} className="h-full w-full object-cover" />
+        </button>
         <div className="flex flex-col items-center text-sky-600">
           <button
             type="button"
@@ -153,9 +128,7 @@ export function OrderLineArtworkDownloadCell({ item }: { item: OrderLineArtworkI
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
-              <h3 className="truncate pr-3 text-sm font-semibold text-gray-900" title={downloadName}>
-                {downloadName}
-              </h3>
+              <h3 className="truncate pr-3 text-sm font-semibold text-gray-900">Artwork preview</h3>
               <button
                 type="button"
                 className="shrink-0 rounded border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50"
@@ -164,25 +137,12 @@ export function OrderLineArtworkDownloadCell({ item }: { item: OrderLineArtworkI
                 Close
               </button>
             </div>
-            <div className="max-h-[78vh] overflow-auto bg-gray-50 p-4">
-              {isPdf ? (
-                <iframe
-                  title="Artwork PDF"
-                  src={href}
-                  className="h-[72vh] w-full rounded border border-gray-200 bg-white"
-                />
-              ) : isRasterImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={href}
-                  alt=""
-                  className="mx-auto max-h-[72vh] w-auto rounded border border-gray-200 bg-white"
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center gap-4 py-12 text-center text-gray-600">
-                  <p className="text-sm">Preview isn&apos;t available for this file type in the browser.</p>
-                </div>
-              )}
+            <div className="max-h-[78vh] overflow-auto bg-gray-50 p-4" {...noSaveProps}>
+              <ArtworkPreviewImage
+                src={href}
+                alt="Artwork preview"
+                className="mx-auto max-h-[72vh] w-auto rounded border border-gray-200 bg-white"
+              />
             </div>
           </div>
         </div>

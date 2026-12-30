@@ -6,7 +6,6 @@ import {
   FiArrowRight,
   FiCheck,
   FiClock,
-  FiFileText,
   FiImage,
   FiPenTool,
   FiShoppingCart,
@@ -21,6 +20,7 @@ import {
   type DesignUploadFields,
   type ProductDesignTemplate,
 } from "../../../utils/api";
+import { noSaveProps } from "../ArtworkPreviewImage";
 import DesignEditor, { type DesignEditorExport } from "./DesignEditor";
 import {
   blankCanvasDataUrl,
@@ -108,24 +108,13 @@ function DesignPreview({
   /** Side 2 of a two-sided job: the template is shown mirrored, as in the editor. */
   mirrored?: boolean;
 }) {
-  if (isPdfDesign(design)) {
-    return (
-      <a
-        href={getProductImageUrl(design.fileUrl)}
-        target="_blank"
-        rel="noreferrer"
-        className={`flex flex-col items-center justify-center gap-2 text-sm text-blue-600 underline ${className ?? ""}`}
-      >
-        <FiFileText size={40} aria-hidden />
-        Open PDF
-      </a>
-    );
-  }
-  
-  const template = templates?.find((t) => t.id === templateId || t.id === design.templateId);
+  // PDFs are shown as uploaded, without the template frame.
+  const template = isPdfDesign(design)
+    ? undefined
+    : templates?.find((t) => t.id === templateId || t.id === design.templateId);
 
   return (
-    <div className={`relative flex h-full w-full items-center justify-center ${className ?? ""}`}>
+    <div className={`relative flex h-full w-full items-center justify-center ${className ?? ""}`} {...noSaveProps}>
       {/* Target Artwork rendered on bottom (z-0) using max dimensions to prevent scaling issues */}
       <DesignImage url={getProductImageUrl(design.fileUrl)} className="absolute max-h-full max-w-full object-contain z-0" />
       
@@ -158,11 +147,12 @@ function DesignImage({ url, className }: { url: string; className?: string }) {
     <img
       src={attempt === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}retry=1`}
       alt="Your design"
+      draggable={false}
       onError={() => {
         if (attempt === 0) setTimeout(() => setAttempt(1), 1500);
         else setAttempt(2);
       }}
-      className={`object-contain ${className ?? ""}`}
+      className={`select-none object-contain [-webkit-touch-callout:none] ${className ?? ""}`}
     />
   );
 }
