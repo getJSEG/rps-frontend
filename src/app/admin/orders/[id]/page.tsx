@@ -998,7 +998,9 @@ export default function OrderDetails() {
     const s = status.toLowerCase().replace(/\s+/g, "_");
     if (s === "shipped") return "bg-violet-50 text-violet-900 ring-violet-200/80";
     if (s === "completed" || s === "complete" || s === "delivered") return "bg-emerald-50 text-emerald-900 ring-emerald-200/80";
-    if (s === "awaiting_refund" || s === "refunded" || s === "refund") return "bg-rose-50 text-rose-900 ring-rose-200/80";
+    // Bold red so items waiting for a refund stand out. font-bold! beats the badges' font-semibold.
+    if (s === "awaiting_refund") return "bg-red-50 text-red-700 ring-red-300 font-bold!";
+    if (s === "refunded" || s === "refund") return "bg-rose-50 text-rose-900 ring-rose-200/80";
     if (s === "on_hold" || s === "cancelled" || s === "canceled") return "bg-orange-50 text-orange-950 ring-orange-200/80";
     if (
       s === "pending_payment" ||
@@ -2073,6 +2075,7 @@ export default function OrderDetails() {
               {adminItemStatusOptionsFor(openItemStatusValue).map((option) => {
                 const selected =
                   String(option.value).toLowerCase() === String(openItemStatusValue).toLowerCase();
+                const awaitingRefund = option.value === "awaiting_refund";
                 return (
                   <button
                     key={option.value}
@@ -2090,9 +2093,11 @@ export default function OrderDetails() {
                       handleItemStatusUpdate(openItemStatusId, option.value);
                     }}
                     className={`w-full px-3 py-2 text-left text-xs ${
-                      selected
-                        ? "bg-slate-50 font-semibold text-slate-900"
-                        : "text-slate-700 hover:bg-slate-50"
+                      awaitingRefund
+                        ? `font-bold text-red-600 hover:bg-red-50 ${selected ? "bg-red-50" : ""}`
+                        : selected
+                          ? "bg-slate-50 font-semibold text-slate-900"
+                          : "text-slate-700 hover:bg-slate-50"
                     }`}
                   >
                     {option.label}
