@@ -328,7 +328,7 @@ function GuestOrderTrackInner() {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-16 pt-24">
-      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {placed && (
           <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-4 text-emerald-900">
             <p className="font-semibold">Your order has been placed successfully.</p>
