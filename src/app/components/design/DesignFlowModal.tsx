@@ -115,8 +115,8 @@ function DesignPreview({
 
   return (
     <div className={`relative flex h-full w-full items-center justify-center ${className ?? ""}`} {...noSaveProps}>
-      {/* Target Artwork rendered on bottom (z-0) using max dimensions to prevent scaling issues */}
-      <DesignImage url={getProductImageUrl(design.fileUrl)} className="absolute max-h-full max-w-full object-contain z-0" />
+      {/* Target Artwork on the bottom (z-0). Both layers fill the box, so a small template scales up to match the design */}
+      <DesignImage url={getProductImageUrl(design.fileUrl)} className="absolute h-full w-full object-contain z-0" />
       
       {/* Template Frame Overlaid on Top (z-10) perfectly aligned */}
       {template && (
@@ -124,7 +124,7 @@ function DesignPreview({
         <img
           src={templateImageUrl(template)}
           alt="Template Guide"
-          className={`absolute max-h-full max-w-full object-contain z-10 pointer-events-none ${mirrored ? "-scale-x-100" : ""}`}
+          className={`absolute h-full w-full object-contain z-10 pointer-events-none ${mirrored ? "-scale-x-100" : ""}`}
         />
       )}
     </div>
