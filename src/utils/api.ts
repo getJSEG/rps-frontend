@@ -2315,17 +2315,18 @@ export const ordersAPI = {
     return apiCall(`/orders/admin/${id}`);
   },
   
-  updateStatus: async (id: string, status: string) => {
+  // override: the admin confirmed changing a Completed order/item, which is otherwise locked.
+  updateStatus: async (id: string, status: string, override = false) => {
     return apiCall(`/orders/admin/${id}/status`, {
       method: 'PUT',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(override ? { status, override: true } : { status }),
     });
   },
 
-  updateItemStatus: async (orderId: string, itemId: string, status: string) => {
+  updateItemStatus: async (orderId: string, itemId: string, status: string, override = false) => {
     return apiCall(`/orders/admin/${orderId}/items/${itemId}/status`, {
       method: 'PUT',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(override ? { status, override: true } : { status }),
     });
   },
 
