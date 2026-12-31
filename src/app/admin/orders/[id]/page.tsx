@@ -11,6 +11,7 @@ import { ordersAPI, getProductImageUrl, downloadUrlAsFile } from "../../../../ut
 // import { ordersAPI, getProductImageUrl, downloadUrlAsFile, fedexAPI, getBackendBaseUrl } from "../../../../utils/api";
 import AdminNavbar from "../../../components/AdminNavbar";
 import {
+  ADMIN_ITEM_STATUS_OPTIONS,
   ADMIN_ORDER_STATUS_OPTIONS,
   adminItemStatusOptionsFor,
   adminOrderStatusLabel,
@@ -18,6 +19,12 @@ import {
   isOrderStatusLocked,
 } from "../../../../utils/orderStatuses";
 import { couponLineLabel, couponOfferLabel } from "../../../../utils/couponLabel";
+
+/**
+ * Where the item status menu sits. Opening downward it's pinned by its top edge; opening upward by
+ * its bottom edge, so a short menu still touches the badge instead of floating above it.
+ */
+type ItemMenuPos = { top?: number; bottom?: number; left: number; maxHeight: number };
 
 interface OrderItem {
   id: string;
@@ -509,11 +516,19 @@ export default function OrderDetails() {
   const [updatingItemStatusId, setUpdatingItemStatusId] = useState<string | null>(null);
   const [openItemStatusId, setOpenItemStatusId] = useState<string | null>(null);
   const [pendingAwaitingRefundItemId, setPendingAwaitingRefundItemId] = useState<string | null>(null);
-  const [itemStatusMenuPos, setItemStatusMenuPos] = useState<{
-    top: number;
-    left: number;
-    maxHeight: number;
-  } | null>(null);
+  /**
+   * Overriding a locked status: Completed (order or item) and Cancellation requested (item).
+   * overrideConfirm drives the "Change it anyway?" window; once confirmed, the order or item
+   * gets the full status list until its next status change is saved.
+   */
+  const [overrideConfirm, setOverrideConfirm] = useState<
+    | { kind: "order" }
+    | { kind: "item"; itemId: string; menuPos: ItemMenuPos }
+    | null
+  >(null);
+  const [orderOverride, setOrderOverride] = useState(false);
+  const [overriddenItemIds, setOverriddenItemIds] = useState<Set<string>>(() => new Set());
+  const [itemStatusMenuPos, setItemStatusMenuPos] = useState<ItemMenuPos | null>(null);
   const itemStatusTriggerRef = useRef<HTMLDivElement>(null);
   const itemStatusMenuRef = useRef<HTMLDivElement>(null);
 
@@ -760,6 +775,8 @@ export default function OrderDetails() {
     const onDown = (e: globalThis.MouseEvent) => {
       if (statusDropdownRef.current && !statusDropdownRef.current.contains(e.target as Node)) {
         setShowStatusDropdown(false);
+        // Closed without picking a status: a Completed order locks again.
+        setOrderOverride(false);
       }
     };
     document.addEventListener("mousedown", onDown);
@@ -774,6 +791,8 @@ export default function OrderDetails() {
       if (itemStatusMenuRef.current?.contains(t)) return;
       setOpenItemStatusId(null);
       setItemStatusMenuPos(null);
+      // Closed without picking a status: an overridden item locks again.
+      setOverriddenItemIds(new Set());
     };
     const onRepositionOrClose = (e: Event) => {
       if (itemStatusMenuRef.current && e.target instanceof Node) {
@@ -783,6 +802,7 @@ export default function OrderDetails() {
       }
       setOpenItemStatusId(null);
       setItemStatusMenuPos(null);
+      setOverriddenItemIds(new Set());
     };
     document.addEventListener("mousedown", onDown);
     window.addEventListener("resize", onRepositionOrClose);
@@ -801,7 +821,7 @@ export default function OrderDetails() {
     if (!order) return;
     try {
       setUpdatingStatus(true);
-      const response = await ordersAPI.updateStatus(order.id, newStatus);
+      const response = await ordersAPI.updateStatus(order.id, newStatus, orderOverride);
       if (response?.order) {
         setOrder((prev) => (prev ? { ...prev, status: response.order.status } : null));
       }
@@ -810,6 +830,7 @@ export default function OrderDetails() {
       alert("Failed to update status. Please try again.");
     } finally {
       setUpdatingStatus(false);
+      setOrderOverride(false);
     }
   };
 
@@ -819,13 +840,19 @@ export default function OrderDetails() {
     if (String(current || "").toLowerCase() === String(newStatus).toLowerCase()) {
       setOpenItemStatusId(null);
       setItemStatusMenuPos(null);
+      setOverriddenItemIds(new Set());
       return;
     }
     setOpenItemStatusId(null);
     setItemStatusMenuPos(null);
     setUpdatingItemStatusId(itemId);
     try {
-      const response = await ordersAPI.updateItemStatus(order.id, itemId, newStatus);
+      const response = await ordersAPI.updateItemStatus(
+        order.id,
+        itemId,
+        newStatus,
+        overriddenItemIds.has(String(itemId))
+      );
       const nextStatus =
         response?.item?.status != null ? String(response.item.status) : newStatus;
       setOrder((prev) =>
@@ -842,7 +869,40 @@ export default function OrderDetails() {
       alert("Failed to update item status. Please try again.");
     } finally {
       setUpdatingItemStatusId(null);
+      setOverriddenItemIds(new Set());
     }
+  };
+
+  /** Where the item status menu opens for a trigger: below it, or above when there's no room. */
+  const itemStatusMenuPosFor = (rect: DOMRect) => {
+    const menuWidth = 208;
+    const gap = 6;
+    const edge = 8;
+    const preferredMax = 288; // ~max-h-72
+    const spaceBelow = window.innerHeight - rect.bottom - edge;
+    const spaceAbove = rect.top - edge;
+    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(140, Math.min(preferredMax, openUp ? spaceAbove - gap : spaceBelow - gap));
+    const left = Math.min(rect.left, Math.max(edge, window.innerWidth - menuWidth - edge));
+    return openUp
+      ? { bottom: window.innerHeight - rect.top + gap, left, maxHeight }
+      : { top: rect.bottom + gap, left, maxHeight };
+  };
+
+  const confirmOverride = () => {
+    if (!overrideConfirm) return;
+    if (overrideConfirm.kind === "order") {
+      setOrderOverride(true);
+      setOpenItemStatusId(null);
+      setShowStatusDropdown(true);
+    } else {
+      const { itemId, menuPos } = overrideConfirm;
+      setOverriddenItemIds((prev) => new Set(prev).add(itemId));
+      setShowStatusDropdown(false);
+      setItemStatusMenuPos(menuPos);
+      setOpenItemStatusId(itemId);
+    }
+    setOverrideConfirm(null);
   };
 
   const confirmDeleteOrder = async () => {
@@ -1146,12 +1206,16 @@ export default function OrderDetails() {
           </button>
           <div className="flex flex-wrap gap-2">
             <div className="relative" ref={statusDropdownRef}>
-              {isOrderStatusLocked(order.status) ? (
-                <div
-                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm ring-1 ${getStatusStyles(order.status)}`}
-                  title="Completed orders cannot be moved to another status."
-                >
-                  <svg className="h-4 w-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+              {isOrderStatusLocked(order.status) && !orderOverride ? (
+                canonicalOrderStatus(order.status) === "completed" ? (
+                  // Locked, but clicking it asks whether to override.
+                  <button
+                    type="button"
+                    onClick={() => setOverrideConfirm({ kind: "order" })}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm ring-1 transition hover:brightness-95 ${getStatusStyles(order.status)}`}
+                    title="Completed orders are locked. Click to override the status."
+                  >
+                    <svg className="h-4 w-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1159,14 +1223,31 @@ export default function OrderDetails() {
                       d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
                     />
                   </svg>
-                  {formatStatus(order.status)}
-                </div>
+                    {formatStatus(order.status)}
+                  </button>
+                ) : (
+                  <div
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm ring-1 ${getStatusStyles(order.status)}`}
+                    title="Refunded orders cannot be moved to another status."
+                  >
+                    <svg className="h-4 w-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                    />
+                  </svg>
+                    {formatStatus(order.status)}
+                  </div>
+                )
               ) : (
                 <>
                   <button
                     type="button"
                     onClick={() => {
                       setOpenItemStatusId(null);
+                      if (showStatusDropdown) setOrderOverride(false);
                       setShowStatusDropdown(!showStatusDropdown);
                     }}
                     disabled={updatingStatus}
@@ -1514,6 +1595,64 @@ export default function OrderDetails() {
           </div>
         )}
 
+        {overrideConfirm && (
+          <div
+            className="fixed inset-0 z-[250] flex items-center justify-center bg-black/40 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="override-status-modal-title"
+            onClick={() => setOverrideConfirm(null)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 id="override-status-modal-title" className="text-lg font-bold text-slate-900">
+                Override status?
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                {overrideConfirm.kind === "order" ? (
+                  <>
+                    This order is <span className="font-semibold">{formatStatus(order.status)}</span>.
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold">
+                      {order.items.find((it) => String(it.id) === overrideConfirm.itemId)?.product_name ||
+                        "This item"}
+                    </span>{" "}
+                    is{" "}
+                    <span className="font-semibold">
+                      {formatStatus(
+                        order.items.find((it) => String(it.id) === overrideConfirm.itemId)?.status ||
+                          ""
+                      )}
+                    </span>
+                    .
+                  </>
+                )}{" "}
+                Change its status anyway? The customer gets the usual email for the new status.
+              </p>
+              <div className="mt-6 flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOverrideConfirm(null)}
+                  className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmOverride}
+                  className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  Yes, change status
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {pendingAwaitingRefundItemId && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -1521,7 +1660,9 @@ export default function OrderDetails() {
             aria-modal="true"
             aria-labelledby="awaiting-refund-item-modal-title"
             onClick={() => {
-              if (!updatingItemStatusId) setPendingAwaitingRefundItemId(null);
+              if (updatingItemStatusId) return;
+              setPendingAwaitingRefundItemId(null);
+              setOverriddenItemIds(new Set());
             }}
           >
             <div
@@ -1542,7 +1683,10 @@ export default function OrderDetails() {
               <div className="mt-6 flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setPendingAwaitingRefundItemId(null)}
+                  onClick={() => {
+                    setPendingAwaitingRefundItemId(null);
+                    setOverriddenItemIds(new Set());
+                  }}
                   disabled={updatingItemStatusId != null}
                   className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
                 >
@@ -1823,7 +1967,9 @@ export default function OrderDetails() {
                           : selectedMods;
                       const itemStatus = item.status || "awaiting_artwork";
                       const itemStatusUpdating = updatingItemStatusId === lineKey;
-                      const itemStatusLocked = isOrderStatusLocked(itemStatus);
+                      const itemOverridden = overriddenItemIds.has(lineKey);
+                      const itemStatusLocked = isOrderStatusLocked(itemStatus) && !itemOverridden;
+                      const itemCompleted = canonicalOrderStatus(itemStatus) === "completed";
                       const canRefundItem =
                         canonicalOrderStatus(itemStatus) === "awaiting_refund";
                       const itemRefundedAmt = Number(item.refund_amount ?? 0);
@@ -1875,14 +2021,44 @@ export default function OrderDetails() {
                             ref={openItemStatusId === lineKey ? itemStatusTriggerRef : undefined}
                           >
                             {itemStatusLocked ? (
-                              <div
-                                className={`inline-flex max-w-[11.5rem] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold shadow-sm ring-1 ${getStatusStyles(
-                                  itemStatus
-                                )}`}
-                                title="Refunded items cannot be moved to another status."
-                              >
-                                <span className="truncate">{formatStatus(itemStatus)}</span>
-                              </div>
+                              itemCompleted ? (
+                                // Locked, but clicking it asks whether to override.
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    setShowStatusDropdown(false);
+                                    setOverrideConfirm({
+                                      kind: "item",
+                                      itemId: lineKey,
+                                      menuPos: itemStatusMenuPosFor(e.currentTarget.getBoundingClientRect()),
+                                    });
+                                  }}
+                                  className={`inline-flex max-w-[11.5rem] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold shadow-sm ring-1 transition hover:brightness-95 ${getStatusStyles(
+                                    itemStatus
+                                  )}`}
+                                  title="Completed items are locked. Click to override the status."
+                                  aria-label={`Status for ${item.product_name}: Completed (locked). Click to override.`}
+                                >
+                                  <svg className="h-3.5 w-3.5 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                                  />
+                                </svg>
+                                  <span className="truncate">{formatStatus(itemStatus)}</span>
+                                </button>
+                              ) : (
+                                <div
+                                  className={`inline-flex max-w-[11.5rem] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold shadow-sm ring-1 ${getStatusStyles(
+                                    itemStatus
+                                  )}`}
+                                  title="Refunded items cannot be moved to another status."
+                                >
+                                  <span className="truncate">{formatStatus(itemStatus)}</span>
+                                </div>
+                              )
                             ) : (
                             <button
                               type="button"
@@ -1891,28 +2067,11 @@ export default function OrderDetails() {
                                 if (openItemStatusId === lineKey) {
                                   setOpenItemStatusId(null);
                                   setItemStatusMenuPos(null);
+                                  setOverriddenItemIds(new Set());
                                   return;
                                 }
                                 const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
-                                const menuWidth = 208;
-                                const gap = 6;
-                                const edge = 8;
-                                const preferredMax = 288; // ~max-h-72
-                                const spaceBelow = window.innerHeight - rect.bottom - edge;
-                                const spaceAbove = rect.top - edge;
-                                const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
-                                const maxHeight = Math.max(
-                                  140,
-                                  Math.min(preferredMax, openUp ? spaceAbove - gap : spaceBelow - gap)
-                                );
-                                const left = Math.min(
-                                  rect.left,
-                                  Math.max(edge, window.innerWidth - menuWidth - edge)
-                                );
-                                const top = openUp
-                                  ? Math.max(edge, rect.top - gap - maxHeight)
-                                  : rect.bottom + gap;
-                                setItemStatusMenuPos({ top, left, maxHeight });
+                                setItemStatusMenuPos(itemStatusMenuPosFor(rect));
                                 setOpenItemStatusId(lineKey);
                               }}
                               disabled={itemStatusUpdating}
@@ -2067,12 +2226,16 @@ export default function OrderDetails() {
               ref={itemStatusMenuRef}
               style={{
                 top: itemStatusMenuPos.top,
+                bottom: itemStatusMenuPos.bottom,
                 left: itemStatusMenuPos.left,
                 maxHeight: itemStatusMenuPos.maxHeight,
               }}
               className="fixed z-[200] w-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
             >
-              {adminItemStatusOptionsFor(openItemStatusValue).map((option) => {
+              {(overriddenItemIds.has(String(openItemStatusId))
+                ? ADMIN_ITEM_STATUS_OPTIONS
+                : adminItemStatusOptionsFor(openItemStatusValue)
+              ).map((option) => {
                 const selected =
                   String(option.value).toLowerCase() === String(openItemStatusValue).toLowerCase();
                 const awaitingRefund = option.value === "awaiting_refund";
@@ -2104,6 +2267,25 @@ export default function OrderDetails() {
                   </button>
                 );
               })}
+              {canonicalOrderStatus(openItemStatusValue) === "cancellation_requested" &&
+              !overriddenItemIds.has(String(openItemStatusId)) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!itemStatusMenuPos) return;
+                    setOverrideConfirm({
+                      kind: "item",
+                      itemId: String(openItemStatusId),
+                      menuPos: itemStatusMenuPos,
+                    });
+                    setOpenItemStatusId(null);
+                    setItemStatusMenuPos(null);
+                  }}
+                  className="mt-1 w-full border-t border-slate-100 px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Override…
+                </button>
+              ) : null}
             </div>,
             document.body
           )
