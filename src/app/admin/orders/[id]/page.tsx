@@ -12,11 +12,11 @@ import { ordersAPI, getProductImageUrl, downloadUrlAsFile } from "../../../../ut
 import AdminNavbar from "../../../components/AdminNavbar";
 import {
   ADMIN_ITEM_STATUS_OPTIONS,
-  ADMIN_ORDER_STATUS_OPTIONS,
   adminItemStatusOptionsFor,
   adminOrderStatusLabel,
   canonicalOrderStatus,
   isOrderStatusLocked,
+  withItemStatuses,
 } from "../../../../utils/orderStatuses";
 import { couponLineLabel, couponOfferLabel } from "../../../../utils/couponLabel";
 
@@ -539,6 +539,10 @@ export default function OrderDetails() {
   const [expandedModifierLines, setExpandedModifierLines] = useState<Record<string, boolean>>({});
   const [updatingItemStatusId, setUpdatingItemStatusId] = useState<string | null>(null);
   const [openItemStatusId, setOpenItemStatusId] = useState<string | null>(null);
+  /** Whole order "Mark awaiting refund?" window; keeps the override the menu had when it opened. */
+  const [pendingAwaitingRefundOrder, setPendingAwaitingRefundOrder] = useState<{
+    override: boolean;
+  } | null>(null);
   const [pendingAwaitingRefundItemId, setPendingAwaitingRefundItemId] = useState<string | null>(null);
   /**
    * Overriding a locked status: Completed (order or item) and Cancellation requested (item).
@@ -839,15 +843,23 @@ export default function OrderDetails() {
     };
   }, [openItemStatusId]);
 
-  const statusOptions = ADMIN_ORDER_STATUS_OPTIONS;
+  const statusOptions = ADMIN_ITEM_STATUS_OPTIONS;
 
-  const handleStatusUpdate = async (newStatus: string) => {
+  const handleStatusUpdate = async (newStatus: string, override = orderOverride) => {
     if (!order) return;
     try {
       setUpdatingStatus(true);
-      const response = await ordersAPI.updateStatus(order.id, newStatus, orderOverride);
+      const response = await ordersAPI.updateStatus(order.id, newStatus, override);
       if (response?.order) {
-        setOrder((prev) => (prev ? { ...prev, status: response.order.status } : null));
+        setOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: response.order.status,
+                items: withItemStatuses(prev.items, response.items),
+              }
+            : null
+        );
       }
       setShowStatusDropdown(false);
     } catch {
@@ -954,6 +966,7 @@ export default function OrderDetails() {
             ? {
                 ...prev,
                 status: String(response.order.status),
+                items: withItemStatuses(prev.items, response.items),
                 refund_amount:
                   response.order.refund_amount != null
                     ? parseFloat(String(response.order.refund_amount)) || prev.refund_amount
@@ -1290,8 +1303,18 @@ export default function OrderDetails() {
                         <button
                           key={option.value}
                           type="button"
-                          onClick={() => handleStatusUpdate(option.value)}
-                          className="w-full px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"
+                          onClick={() => {
+                            if (option.value === "awaiting_refund" && normalizedStatus !== "awaiting_refund") {
+                              setShowStatusDropdown(false);
+                              setPendingAwaitingRefundOrder({ override: orderOverride });
+                              setOrderOverride(false);
+                              return;
+                            }
+                            void handleStatusUpdate(option.value);
+                          }}
+                          className={`w-full px-4 py-2.5 text-left text-sm hover:bg-slate-50 ${
+                            option.value === "awaiting_refund" ? "font-bold text-red-700" : "text-slate-700"
+                          }`}
                         >
                           {option.label}
                         </button>
@@ -1674,6 +1697,48 @@ export default function OrderDetails() {
                   className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-100"
                 >
                   Yes, change status
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {pendingAwaitingRefundOrder && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="awaiting-refund-order-modal-title"
+            onClick={() => setPendingAwaitingRefundOrder(null)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 id="awaiting-refund-order-modal-title" className="text-lg font-bold text-slate-900">
+                Mark awaiting refund?
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Are you sure you want to mark the whole order as awaiting refund? Its products will change too.
+              </p>
+              <div className="mt-6 flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingAwaitingRefundOrder(null)}
+                  className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { override } = pendingAwaitingRefundOrder;
+                    setPendingAwaitingRefundOrder(null);
+                    void handleStatusUpdate("awaiting_refund", override);
+                  }}
+                  className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  Yes, mark awaiting refund
                 </button>
               </div>
             </div>

@@ -18,6 +18,7 @@ import {
   customerOrderStatusDescription,
   customerOrderStatusTitle,
   isRefundLikeStatus,
+  withItemStatuses,
 } from "../../utils/orderStatuses";
 import { couponOfferLabel } from "../../utils/couponLabel";
 
@@ -548,6 +549,7 @@ export default function Orders() {
             ? {
                 ...row,
                 status: nextStatus,
+                items: Array.isArray(row.items) ? withItemStatuses(row.items, response?.items) : row.items,
               }
             : row
         )

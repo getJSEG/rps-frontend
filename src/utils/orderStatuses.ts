@@ -17,8 +17,8 @@ export const ADMIN_ORDER_STATUS_OPTIONS: { value: string; label: string }[] = [
 ];
 
 /**
- * Line-item status picker includes the refund flow statuses used on the item, not the whole order.
- * "refunded" is left out: it is set only by the Refund item button after Stripe returns the money.
+ * Status picker on the admin order page, for the whole order and for each line item.
+ * "refunded" is left out: it is set only by the Refund buttons after Stripe returns the money.
  */
 export const ADMIN_ITEM_STATUS_OPTIONS: { value: string; label: string }[] = [
   ...ADMIN_ORDER_STATUS_OPTIONS,
@@ -160,6 +160,19 @@ const WHOLE_ORDER_CANCEL_FLOW = new Set([
   "refunded",
   "cancelled",
 ]);
+
+/** Copy the line statuses returned by a whole-order status change onto the loaded items. */
+export function withItemStatuses<T extends { id?: string | number | null; status?: string | null }>(
+  items: T[],
+  updated: Array<{ id: string | number; status: string }> | null | undefined
+): T[] {
+  if (!Array.isArray(updated)) return items;
+  const byId = new Map(updated.map((row) => [String(row.id), row.status]));
+  return items.map((it) => {
+    const status = byId.get(String(it.id));
+    return status ? { ...it, status } : it;
+  });
+}
 
 export function isInactiveOrderItemStatus(status: string | null | undefined): boolean {
   return ITEM_INACTIVE_STATUSES.has(canonicalOrderStatus(status));
